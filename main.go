@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -57,12 +58,12 @@ var (
 	)
 	freeMemory = prometheus.NewDesc(
 		prometheus.BuildFQName(namespace, "", "free_memory"),
-		"Free memory of host system",
+		"Free Java heap of the FE2 server in bytes (not host RAM)",
 		nil, nil,
 	)
 	freeDiskSpace = prometheus.NewDesc(
 		prometheus.BuildFQName(namespace, "", "free_disk_space"),
-		"Free space on storage disks",
+		"Free space on storage disks in bytes",
 		[]string{"drive_letter"}, nil,
 	)
 	systemStatus = prometheus.NewDesc(
@@ -97,6 +98,8 @@ func init() {
 
 func main() {
 	flag.Parse()
+
+	url = strings.TrimRight(url, "/")
 
 	if url == "" || accessKey == "" {
 		slog.Error("url and accesskey are both required parameters")

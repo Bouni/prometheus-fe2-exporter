@@ -96,7 +96,9 @@ func (e *Exporter) Scrape(ctx context.Context, ch chan<- prometheus.Metric) floa
 		slog.Error("querying system status", "error", err)
 		errorCount++
 	} else {
-		send(ch, loggedErrors, prometheus.GaugeValue, statusResponse.NbrOfLoggedErrors)
+		if statusResponse.NbrOfLoggedErrors != nil {
+			send(ch, loggedErrors, prometheus.GaugeValue, *statusResponse.NbrOfLoggedErrors)
+		}
 
 		for _, state := range []string{"OK", "WARN", "ERROR"} {
 			send(ch, systemStatus, prometheus.GaugeValue, CheckState(statusResponse.State, state), state)
@@ -125,7 +127,9 @@ func (e *Exporter) Scrape(ctx context.Context, ch chan<- prometheus.Metric) floa
 		slog.Error("querying system resources", "error", err)
 		errorCount++
 	} else {
-		send(ch, freeMemory, prometheus.GaugeValue, systemResponse.FreeMemory)
+		if systemResponse.FreeMemory != nil {
+			send(ch, freeMemory, prometheus.GaugeValue, *systemResponse.FreeMemory)
+		}
 		for _, disk := range systemResponse.Disks {
 			send(ch, freeDiskSpace, prometheus.GaugeValue, disk.FreeSpace, disk.DriveLetter)
 		}

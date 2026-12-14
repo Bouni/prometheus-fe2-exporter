@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -26,7 +27,9 @@ type InputDetail struct {
 }
 
 type InputOverview []struct {
-	ID string `json:"id"`
+	Name  string `json:"name"`
+	ID    string `json:"id"`
+	State string `json:"state"`
 }
 
 type CloudService struct {
@@ -45,7 +48,8 @@ type MQTTServer struct {
 }
 
 type SystemResponse struct {
-	FreeMemory float64 `json:"freeMemory"`
+	// FreeMemory is nil if the server does not report it (e.g. FE2 on Linux)
+	FreeMemory *float64 `json:"freeMemory"`
 	Disks      []struct {
 		DriveLetter string  `json:"disk"`
 		FreeSpace   float64 `json:"freeSpace"`
@@ -53,9 +57,10 @@ type SystemResponse struct {
 }
 
 type StatusResponse struct {
-	State             string  `json:"state"`
-	Message           string  `json:"message"`
-	NbrOfLoggedErrors float64 `json:"nbrOfLoggedErrors"`
+	State   string `json:"state"`
+	Message string `json:"message"`
+	// NbrOfLoggedErrors is nil if the server does not report it (e.g. FE2 on Linux)
+	NbrOfLoggedErrors *float64 `json:"nbrOfLoggedErrors"`
 	RedundancyState   struct {
 		State      string `json:"state"`
 		Current    string `json:"current"`
@@ -124,9 +129,13 @@ func QueryInputs(ctx context.Context, hostname string, accessKey string) (*[]Inp
 	}
 
 	for _, input := range inputOverview {
-		var detail InputDetail
+		// The overview already carries name and state; the detail request is
+		// only needed for the message. If it fails, keep the overview data
+		// instead of dropping every input.
+		detail := InputDetail{Name: input.Name, State: input.State}
 		if err := get(ctx, fmt.Sprintf("%s/rest/monitoring/input/%s", hostname, input.ID), accessKey, &detail); err != nil {
-			return nil, err
+			slog.Warn("querying alarm input details", "id", input.ID, "error", err)
+			detail = InputDetail{Name: input.Name, State: input.State}
 		}
 
 		detail.Identifier = input.ID
@@ -181,7 +190,9 @@ func QuerySystem(ctx context.Context, hostname string, accessKey string) (*Syste
 
 	// Convert MB back to base unit
 	// MB -> KB -> Byte
-	resp.FreeMemory *= (1024 * 1024)
+	if resp.FreeMemory != nil {
+		*resp.FreeMemory *= (1024 * 1024)
+	}
 
 	for idx := range resp.Disks {
 		// Convert GB back to base unit
